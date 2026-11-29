@@ -4,6 +4,11 @@
 # For more details, see
 #   https://d.android.com/r/tools/r8/keep-rules
 
+# Room/WorkManager create the generated database implementation through reflection.
+# Keep its members too; otherwise R8 removes the no-arg constructor and WorkManager
+# crashes during startup ("Failed to create an instance of class ...").
+-keep class * extends androidx.room.RoomDatabase { *; }
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:
