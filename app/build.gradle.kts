@@ -21,8 +21,9 @@ android {
 
     buildTypes {
         release {
+            // R8 keeps release builds smooth (and small) instead of running unoptimized code.
             optimization {
-                enable = false
+                enable = true
             }
         }
     }

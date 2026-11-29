@@ -6,25 +6,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.shehab.classschedule.data.RoutineManager
-import com.shehab.classschedule.ui.theme.BgColor
-import com.shehab.classschedule.ui.theme.SurfaceColor
-import com.shehab.classschedule.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JsonEditorScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
-    var jsonText by remember { mutableStateOf(RoutineManager.loadRawJson(context)) }
+    val cachedJson = remember { RoutineManager.peekRawJson() }
+    var jsonText by remember { mutableStateOf(cachedJson.orEmpty()) }
+    var isLoading by remember { mutableStateOf(cachedJson == null) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(Unit) {
+        if (isLoading) {
+            jsonText = withContext(Dispatchers.IO) { RoutineManager.loadRawJson(context) }
+            isLoading = false
+        }
+    }
+
     Scaffold(
-        containerColor = BgColor,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Raw JSON Editor") },
@@ -34,9 +41,9 @@ fun JsonEditorScreen(onNavigateBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SurfaceColor,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }
@@ -44,24 +51,42 @@ fun JsonEditorScreen(onNavigateBack: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(BgColor)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(pv)
                 .padding(16.dp)
         ) {
-            OutlinedTextField(
-                value = jsonText,
-                onValueChange = {
-                    jsonText = it
-                    errorMessage = null
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                textStyle = androidx.compose.ui.text.TextStyle(color = TextPrimary)
-            )
+            if (isLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                OutlinedTextField(
+                    value = jsonText,
+                    onValueChange = {
+                        jsonText = it
+                        errorMessage = null
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    textStyle = androidx.compose.ui.text.TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+            }
 
             errorMessage?.let {
-                Text(it, color = Color.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    text = it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
             }
 
             Row(
@@ -71,6 +96,7 @@ fun JsonEditorScreen(onNavigateBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
+                    enabled = !isLoading,
                     onClick = {
                         if (RoutineManager.saveRawJson(context, jsonText)) {
                             onNavigateBack()
@@ -82,12 +108,16 @@ fun JsonEditorScreen(onNavigateBack: () -> Unit) {
                 ) { Text("Save") }
 
                 Button(
+                    enabled = !isLoading,
                     onClick = {
                         RoutineManager.resetToDefault(context)
                         jsonText = RoutineManager.loadRawJson(context)
                         errorMessage = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Red)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
                 ) { Text("Reset") }
             }
         }

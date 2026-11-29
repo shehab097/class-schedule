@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -16,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,19 +22,25 @@ import com.shehab.classschedule.data.RoutineManager
 import com.shehab.classschedule.data.timeToMinutes
 import com.shehab.classschedule.model.ClassSession
 import com.shehab.classschedule.model.DAY_ORDER
-import com.shehab.classschedule.ui.theme.BgColor
-import com.shehab.classschedule.ui.theme.SurfaceColor
-import com.shehab.classschedule.ui.theme.PrimaryBlue
-import com.shehab.classschedule.ui.theme.AccentGreen
-import com.shehab.classschedule.ui.theme.TextPrimary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditRoutineScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
-    var routine by remember { mutableStateOf(RoutineManager.loadRoutine(context)) }
+    val cachedRoutine = remember { RoutineManager.peekRoutine() }
+    var routine by remember { mutableStateOf(cachedRoutine.orEmpty()) }
+    var isLoading by remember { mutableStateOf(cachedRoutine == null) }
     var classToEdit by remember { mutableStateOf<ClassSession?>(null) }
     var isEditing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (isLoading) {
+            routine = withContext(Dispatchers.IO) { RoutineManager.loadRoutine(context) }
+            isLoading = false
+        }
+    }
 
     fun saveChanges(newList: List<ClassSession>) {
         routine = newList
@@ -44,7 +48,7 @@ fun EditRoutineScreen(onNavigateBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = BgColor,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = { Text("Manage Routine") },
@@ -62,10 +66,10 @@ fun EditRoutineScreen(onNavigateBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SurfaceColor,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary,
-                    actionIconContentColor = TextPrimary
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }
@@ -75,16 +79,30 @@ fun EditRoutineScreen(onNavigateBack: () -> Unit) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .background(BgColor)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(paddingValues)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            }
             items(sortedRoutine, key = { it.id }) { cls ->
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceColor),
-                    shape = RoundedCornerShape(12.dp)
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer
+                    ),
+                    shape = MaterialTheme.shapes.large
                 ) {
                     Row(
                         modifier = Modifier
@@ -96,22 +114,34 @@ fun EditRoutineScreen(onNavigateBack: () -> Unit) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "${cls.day} | ${cls.startTime}",
-                                color = if (cls.isLab) AccentGreen else PrimaryBlue,
+                                color = if (cls.isLab) {
+                                    MaterialTheme.colorScheme.secondary
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
                                 fontWeight = FontWeight.Bold
                             )
-                            Text(text = cls.title, color = TextPrimary)
+                            Text(text = cls.title, color = MaterialTheme.colorScheme.onSurface)
                         }
                         Row {
                             IconButton(onClick = {
                                 classToEdit = cls
                                 isEditing = true
                             }) {
-                                Icon(Icons.Default.Edit, contentDescription = "Edit", tint = PrimaryBlue)
+                                Icon(
+                                    Icons.Default.Edit,
+                                    contentDescription = "Edit",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                             IconButton(onClick = {
                                 saveChanges(routine.filter { it.id != cls.id })
                             }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", tint = Color.Red)
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
                             }
                         }
                     }

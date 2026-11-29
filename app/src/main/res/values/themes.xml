@@ -2,11 +2,13 @@
 <resources>
 
     <style name="Theme.ClassSchedule" parent="android:Theme.Material.Light.NoActionBar">
-        <!-- Sets the dark splash / cold startup background color -->
-        <item name="android:windowBackground">#121212</item>
+        <!-- Matches the Compose light background so there is no flash on launch -->
+        <item name="android:windowBackground">@color/window_background</item>
 
-        <!-- Keeps status bar dark during app launch -->
-        <item name="android:statusBarColor">#121212</item>
+        <!-- Edge-to-edge: clear system bars, dark icons on the light background -->
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 
 </resources>

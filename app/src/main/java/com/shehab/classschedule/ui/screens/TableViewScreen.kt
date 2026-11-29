@@ -1,6 +1,5 @@
 package com.shehab.classschedule.ui.screens
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -23,36 +22,22 @@ import androidx.compose.ui.unit.sp
 import com.shehab.classschedule.data.RoutineManager
 import com.shehab.classschedule.model.ClassSession
 import com.shehab.classschedule.model.DAY_ORDER
-import com.shehab.classschedule.ui.theme.BgColor
-import com.shehab.classschedule.ui.theme.SurfaceColor
-import com.shehab.classschedule.ui.theme.TextPrimary
+import com.shehab.classschedule.ui.theme.DarkCourseAccents
+import com.shehab.classschedule.ui.theme.LightCourseAccents
 
-/**
- * A small, deterministic palette used to color-code each unique course.
- * Cycled by the course's hash so the same course always gets the same color.
- */
-private val courseAccentColors = listOf(
-    Color(0xFF6C5CE7), // violet
-    Color(0xFF00B894), // teal
-    Color(0xFFE17055), // coral
-    Color(0xFF0984E3), // blue
-    Color(0xFFE84393), // pink
-    Color(0xFFFDCB6E), // amber
-    Color(0xFF00CEC9), // aqua
-    Color(0xFFD63031), // red
-)
-
-private fun accentFor(course: String): Color {
-    val idx = (course.hashCode().and(0x7FFFFFFF)) % courseAccentColors.size
-    return courseAccentColors[idx]
+private fun accentFor(course: String, isLight: Boolean): Color {
+    val palette = if (isLight) LightCourseAccents else DarkCourseAccents
+    val idx = (course.hashCode().and(0x7FFFFFFF)) % palette.size
+    return palette[idx]
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TableViewScreen(onNavigateBack: () -> Unit) {
-    val context = LocalContext.current
-    val routine = remember(RoutineManager.version) { RoutineManager.loadRoutine(context) }
-    val sorted = remember(routine) { RoutineManager.sortedRoutine(routine) }
+    val routineState = rememberRoutineState()
+    val sorted = remember(routineState.routine) {
+        RoutineManager.sortedRoutine(routineState.routine)
+    }
 
     val groupedByDay = remember(sorted) {
         val grouped = sorted.groupBy { it.day }
@@ -60,19 +45,21 @@ fun TableViewScreen(onNavigateBack: () -> Unit) {
     }
 
     Scaffold(
-        containerColor = BgColor,
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text(
                             "Weekly Schedule",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            )
                         )
                         Text(
                             "${sorted.size} classes • ${groupedByDay.size} days",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary.copy(alpha = 0.6f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -82,9 +69,9 @@ fun TableViewScreen(onNavigateBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = SurfaceColor,
-                    titleContentColor = TextPrimary,
-                    navigationIconContentColor = TextPrimary
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             )
         }
@@ -92,10 +79,12 @@ fun TableViewScreen(onNavigateBack: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(BgColor)
+                .background(MaterialTheme.colorScheme.background)
                 .padding(pv)
         ) {
-            if (groupedByDay.isEmpty()) {
+            if (routineState.isLoading) {
+                LoadingState()
+            } else if (groupedByDay.isEmpty()) {
                 EmptyState()
             } else {
                 LazyColumn(
@@ -111,7 +100,7 @@ fun TableViewScreen(onNavigateBack: () -> Unit) {
                         itemsIndexed(
                             items = sessions,
                             key = { _, item -> item.id }
-                        ) { index, cls ->
+                        ) { _, cls ->
                             ClassRowCard(cls = cls)
                         }
 
@@ -120,6 +109,13 @@ fun TableViewScreen(onNavigateBack: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoadingState() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator()
     }
 }
 
@@ -135,7 +131,7 @@ private fun EmptyState() {
             Text(
                 text = "No class schedule found",
                 style = MaterialTheme.typography.bodyLarge,
-                color = TextPrimary.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -155,7 +151,7 @@ private fun getFullDayName(day: String): String = when (day) {
 @Composable
 private fun DaySectionHeader(day: String, count: Int) {
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
         modifier = Modifier.fillMaxWidth()
     ) {
@@ -200,13 +196,15 @@ private fun DaySectionHeader(day: String, count: Int) {
 
 @Composable
 private fun ClassRowCard(cls: ClassSession) {
-    val accent = remember(cls.course) { accentFor(cls.course) }
+    val colorScheme = MaterialTheme.colorScheme
+    val isLight = colorScheme.background.luminance() > 0.5f
+    val accent = remember(cls.course, isLight) { accentFor(cls.course, isLight) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = SurfaceColor,
+        shape = MaterialTheme.shapes.large,
+        color = colorScheme.surfaceContainer,
         tonalElevation = 1.dp,
-        shadowElevation = 1.dp,
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -259,8 +257,10 @@ private fun ClassRowCard(cls: ClassSession) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = cls.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = colorScheme.onSurface,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -272,7 +272,7 @@ private fun ClassRowCard(cls: ClassSession) {
                 }
 
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = TextPrimary.copy(alpha = 0.08f))
+                HorizontalDivider(color = colorScheme.outlineVariant)
                 Spacer(Modifier.height(8.dp))
 
                 // Bottom row: time + teacher
@@ -284,7 +284,7 @@ private fun ClassRowCard(cls: ClassSession) {
                         text = "${cls.startTime} – ${cls.endTime}",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary.copy(alpha = 0.75f)
+                        color = colorScheme.onSurfaceVariant
                     )
 
                     if (cls.teacher.isNotBlank()) {
@@ -292,13 +292,13 @@ private fun ClassRowCard(cls: ClassSession) {
                         Text(
                             text = "•",
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary.copy(alpha = 0.35f)
+                            color = colorScheme.outline
                         )
                         Spacer(Modifier.width(14.dp))
                         Text(
                             text = cls.teacher,
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary.copy(alpha = 0.65f),
+                            color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -313,15 +313,15 @@ private fun ClassRowCard(cls: ClassSession) {
 private fun RoomBadge(room: String) {
     val displayRoom = room.ifBlank { "N/A" }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(10.dp)
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = MaterialTheme.shapes.small
     ) {
         Text(
             text = displayRoom,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
+            fontWeight = FontWeight.Bold
         )
     }
 }

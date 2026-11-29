@@ -19,23 +19,18 @@ import androidx.glance.text.Text as GlanceText
 import androidx.glance.text.TextStyle as GlanceTextStyle
 import com.shehab.classschedule.MainActivity
 import com.shehab.classschedule.model.ClassSession
-import com.shehab.classschedule.ui.theme.WBg
-import com.shehab.classschedule.ui.theme.WSurface
-import com.shehab.classschedule.ui.theme.WBlue
-import com.shehab.classschedule.ui.theme.WGreen
-import com.shehab.classschedule.ui.theme.WTextPrimary
-import com.shehab.classschedule.ui.theme.WTextSecondary
-
+import com.shehab.classschedule.ui.theme.LocalWidgetPalette
 
 import androidx.glance.appwidget.lazy.LazyColumn as GlanceLazyColumn
 import androidx.glance.appwidget.lazy.items as glanceItems
 
 @Composable
 fun WidgetContainer(content: @Composable () -> Unit) {
+    val palette = LocalWidgetPalette.current
     GlanceBox(
         modifier = GlanceModifier
             .fillMaxSize()
-            .glanceBackground(WBg)
+            .glanceBackground(palette.background)
             .padding(15.dp)
             .glanceClickable(actionStartActivity<MainActivity>()
             ),
@@ -47,13 +42,14 @@ fun WidgetContainer(content: @Composable () -> Unit) {
 
 @Composable
 fun WidgetHeader(title: String) {
+    val palette = LocalWidgetPalette.current
     GlanceColumn(
         modifier = GlanceModifier.fillMaxWidth()
     ) {
         GlanceText(
             text = title,
             style = GlanceTextStyle(
-                color = WBlue,
+                color = palette.primary,
                 fontWeight = GlanceFontWeight.Bold,
                 fontSize = 14.sp
             ),
@@ -65,7 +61,8 @@ fun WidgetHeader(title: String) {
 
 @Composable
 fun UpcomingWidgetUI(cls: ClassSession) {
-    val accent = if (cls.isLab) WGreen else WBlue
+    val palette = LocalWidgetPalette.current
+    val accent = if (cls.isLab) palette.secondary else palette.primary
 
     GlanceLazyColumn(modifier = GlanceModifier.fillMaxSize()) {
         item {
@@ -74,7 +71,7 @@ fun UpcomingWidgetUI(cls: ClassSession) {
                 GlanceText(
                     text = cls.course.ifBlank { "UPCOMING" },
                     style = GlanceTextStyle(
-                        color = WBlue,
+                        color = palette.primary,
                         fontSize = 10.sp,
                         fontWeight = GlanceFontWeight.Bold
                     ),
@@ -87,7 +84,7 @@ fun UpcomingWidgetUI(cls: ClassSession) {
                 GlanceText(
                     text = cls.title,
                     style = GlanceTextStyle(
-                        color = WTextPrimary,
+                        color = palette.onSurface,
                         fontSize = 14.sp,
                         fontWeight = GlanceFontWeight.Bold
                     )
@@ -118,12 +115,12 @@ fun UpcomingWidgetUI(cls: ClassSession) {
                     GlanceText(
                         text = cls.room,
                         style = GlanceTextStyle(
-                            color = WTextPrimary,
+                            color = palette.onSurface,
                             fontSize = 10.sp,
                             fontWeight = GlanceFontWeight.Medium
                         ),
                         modifier = GlanceModifier
-                            .glanceBackground(WSurface)
+                            .glanceBackground(palette.surface)
                             .cornerRadius(4.dp)
                             .padding(horizontal = 4.dp, vertical = 2.dp),
                         maxLines = 1
@@ -136,6 +133,7 @@ fun UpcomingWidgetUI(cls: ClassSession) {
 
 @Composable
 fun CurrentUpcomingWidgetUI(current: ClassSession?, next: ClassSession?) {
+    val palette = LocalWidgetPalette.current
     GlanceLazyColumn(modifier = GlanceModifier.fillMaxSize()) {
         if (current != null) {
             item {
@@ -146,7 +144,12 @@ fun CurrentUpcomingWidgetUI(current: ClassSession?, next: ClassSession?) {
             item {
                 GlanceColumn {
                     GlanceSpacer(modifier = GlanceModifier.height(12.dp))
-                    GlanceSpacer(modifier = GlanceModifier.height(1.dp).fillMaxWidth().glanceBackground(WSurface))
+                    GlanceSpacer(
+                        modifier = GlanceModifier
+                            .height(1.dp)
+                            .fillMaxWidth()
+                            .glanceBackground(palette.surface)
+                    )
                     GlanceSpacer(modifier = GlanceModifier.height(12.dp))
                 }
             }
@@ -166,7 +169,8 @@ fun CurrentUpcomingWidgetUI(current: ClassSession?, next: ClassSession?) {
 
 @Composable
 private fun ClassSectionUI(cls: ClassSession, label: String) {
-    val accent = if (cls.isLab) WGreen else WBlue
+    val palette = LocalWidgetPalette.current
+    val accent = if (cls.isLab) palette.secondary else palette.primary
     GlanceColumn(modifier = GlanceModifier.fillMaxWidth()) {
         GlanceRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = GlanceAlignment.CenterVertically) {
             GlanceText(
@@ -176,7 +180,7 @@ private fun ClassSectionUI(cls: ClassSession, label: String) {
             GlanceSpacer(modifier = GlanceModifier.width(4.dp))
             GlanceText(
                 text = cls.course,
-                style = GlanceTextStyle(color = WTextSecondary, fontSize = 9.sp),
+                style = GlanceTextStyle(color = palette.onSurfaceVariant, fontSize = 9.sp),
                 maxLines = 1
             )
         }
@@ -184,7 +188,7 @@ private fun ClassSectionUI(cls: ClassSession, label: String) {
         GlanceText(
             text = cls.title,
             style = GlanceTextStyle(
-                color = WTextPrimary,
+                color = palette.onSurface,
                 fontSize = 12.sp,
                 fontWeight = GlanceFontWeight.Bold
             ),
@@ -194,21 +198,23 @@ private fun ClassSectionUI(cls: ClassSession, label: String) {
         GlanceRow(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = GlanceAlignment.CenterVertically) {
             GlanceText(
                 text = "${cls.startTime} - ${cls.endTime}",
-                style = GlanceTextStyle(color = WTextSecondary, fontSize = 9.sp),
+                style = GlanceTextStyle(color = palette.onSurfaceVariant, fontSize = 9.sp),
                 maxLines = 1
             )
             GlanceSpacer(modifier = GlanceModifier.defaultWeight())
             GlanceText(
                 text = cls.room,
-                style = GlanceTextStyle(color = WTextPrimary, fontSize = 9.sp),
-                modifier = GlanceModifier.glanceBackground(WSurface).cornerRadius(2.dp).padding(horizontal = 3.dp)
+                style = GlanceTextStyle(color = palette.onSurface, fontSize = 9.sp),
+                modifier = GlanceModifier.glanceBackground(palette.surface).cornerRadius(2.dp).padding(horizontal = 3.dp)
             )
         }
     }
 }
+
 @Composable
 fun DailyItemUI(cls: ClassSession) {
-    val accent = if (cls.isLab) WGreen else WBlue
+    val palette = LocalWidgetPalette.current
+    val accent = if (cls.isLab) palette.secondary else palette.primary
 
     GlanceRow(
         modifier = GlanceModifier
@@ -227,7 +233,7 @@ fun DailyItemUI(cls: ClassSession) {
             GlanceText(
                 text = headerText,
                 style = GlanceTextStyle(
-                    color = WTextPrimary,
+                    color = palette.onSurface,
                     fontWeight = GlanceFontWeight.Bold,
                     fontSize = 12.sp
                 ),
@@ -239,7 +245,7 @@ fun DailyItemUI(cls: ClassSession) {
             GlanceText(
                 text = "${cls.startTime} - ${cls.endTime}",
                 style = GlanceTextStyle(
-                    color = WTextSecondary,
+                    color = palette.onSurfaceVariant,
                     fontSize = 10.sp,
 
                 ),
@@ -257,7 +263,7 @@ fun DailyItemUI(cls: ClassSession) {
                 fontWeight = GlanceFontWeight.Medium
             ),
             modifier = GlanceModifier
-                .glanceBackground(WSurface)
+                .glanceBackground(palette.surface)
                 .padding(horizontal = 5.dp, vertical = 2.dp),
             maxLines = 1
         )
@@ -269,34 +275,35 @@ fun DailyItemUI(cls: ClassSession) {
  */
 @Composable
 fun FullRoutineTableHeader() {
+    val palette = LocalWidgetPalette.current
     GlanceRow(
         modifier = GlanceModifier
             .fillMaxWidth()
-            .glanceBackground(WSurface)
+            .glanceBackground(palette.surface)
             .padding(horizontal = 4.dp, vertical = 3.dp),
         verticalAlignment = GlanceAlignment.Vertical.CenterVertically
     ) {
         GlanceText(
             text = "DAY",
-            style = GlanceTextStyle(color = WBlue, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
+            style = GlanceTextStyle(color = palette.primary, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
             modifier = GlanceModifier.width(36.dp),
             maxLines = 1
         )
         GlanceText(
             text = "COURSE / TITLE",
-            style = GlanceTextStyle(color = WTextSecondary, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
+            style = GlanceTextStyle(color = palette.onSurfaceVariant, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
             modifier = GlanceModifier.defaultWeight(),
             maxLines = 1
         )
         GlanceText(
             text = "TIME",
-            style = GlanceTextStyle(color = WTextSecondary, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
+            style = GlanceTextStyle(color = palette.onSurfaceVariant, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
             modifier = GlanceModifier.width(52.dp),
             maxLines = 1
         )
         GlanceText(
             text = "ROOM",
-            style = GlanceTextStyle(color = WTextSecondary, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
+            style = GlanceTextStyle(color = palette.onSurfaceVariant, fontSize = 9.sp, fontWeight = GlanceFontWeight.Bold),
             modifier = GlanceModifier.width(36.dp),
             maxLines = 1
         )
@@ -308,7 +315,8 @@ fun FullRoutineTableHeader() {
  */
 @Composable
 fun FullItemUI(cls: ClassSession) {
-    val accent = if (cls.isLab) WGreen else WTextPrimary
+    val palette = LocalWidgetPalette.current
+    val accent = if (cls.isLab) palette.secondary else palette.onSurface
 
     GlanceRow(
         modifier = GlanceModifier
@@ -320,7 +328,7 @@ fun FullItemUI(cls: ClassSession) {
         GlanceText(
             text = cls.day,
             style = GlanceTextStyle(
-                color = WBlue,
+                color = palette.primary,
                 fontSize = 10.sp,
                 fontWeight = GlanceFontWeight.Bold
             ),
@@ -348,7 +356,7 @@ fun FullItemUI(cls: ClassSession) {
             GlanceText(
                 text = cls.title,
                 style = GlanceTextStyle(
-                    color = WTextPrimary,
+                    color = palette.onSurface,
                     fontSize = 9.sp
                 ),
                 maxLines = 1
@@ -359,7 +367,7 @@ fun FullItemUI(cls: ClassSession) {
         GlanceText(
             text = cls.startTime,
             style = GlanceTextStyle(
-                color = WTextSecondary,
+                color = palette.onSurfaceVariant,
                 fontSize = 9.sp
             ),
             modifier = GlanceModifier.width(52.dp),
@@ -370,7 +378,7 @@ fun FullItemUI(cls: ClassSession) {
         GlanceText(
             text = cls.room,
             style = GlanceTextStyle(
-                color = WTextSecondary,
+                color = palette.onSurfaceVariant,
                 fontSize = 9.sp,
                 fontWeight = GlanceFontWeight.Medium
             ),
@@ -382,6 +390,7 @@ fun FullItemUI(cls: ClassSession) {
 
 @Composable
 fun EmptyWidgetUI(msg: String) {
+    val palette = LocalWidgetPalette.current
     GlanceBox(
         modifier = GlanceModifier.fillMaxSize(),
         contentAlignment = GlanceAlignment.Center
@@ -389,7 +398,7 @@ fun EmptyWidgetUI(msg: String) {
         GlanceText(
             text = msg,
             style = GlanceTextStyle(
-                color = WTextSecondary,
+                color = palette.onSurfaceVariant,
                 fontSize = 12.sp
             ),
             maxLines = 3

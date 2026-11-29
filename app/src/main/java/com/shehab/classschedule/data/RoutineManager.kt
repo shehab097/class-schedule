@@ -41,7 +41,66 @@ object RoutineManager {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val cacheLock = Any()
+    private val loadLock = Any()
+    @Volatile private var cachedRoutine: List<ClassSession>? = null
+    @Volatile private var cachedRawJson: String? = null
+    @Volatile private var cacheVersion: Int = -1
+
+    /** Last loaded routine, or null when it has not been read yet. Never touches disk. */
+    fun peekRoutine(): List<ClassSession>? = synchronized(cacheLock) {
+        if (cacheVersion == version) cachedRoutine else null
+    }
+
+    /** Last loaded JSON, or null when it has not been read yet. Never touches disk. */
+    fun peekRawJson(): String? = synchronized(cacheLock) {
+        if (cacheVersion == version) cachedRawJson else null
+    }
+
+    /** Warms the in-memory cache off the main thread during app startup. */
+    fun preload(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch { runCatching { loadRoutine(appContext) } }
+    }
+
     fun loadRawJson(context: Context): String {
+        synchronized(loadLock) {
+            peekRawJson()?.let { return it }
+
+            val startVersion = version
+            val raw = readRawJson(context)
+            synchronized(cacheLock) {
+                if (version != startVersion) {
+                    cachedRawJson?.let { return it }
+                }
+                cachedRawJson = raw
+                cachedRoutine = parseRoutine(raw)
+                cacheVersion = version
+            }
+            return raw
+        }
+    }
+
+    fun loadRoutine(context: Context): List<ClassSession> {
+        synchronized(loadLock) {
+            peekRoutine()?.let { return it }
+
+            val startVersion = version
+            val raw = readRawJson(context)
+            val parsed = parseRoutine(raw)
+            synchronized(cacheLock) {
+                if (version != startVersion) {
+                    cachedRoutine?.let { return it }
+                }
+                cachedRawJson = raw
+                cachedRoutine = parsed
+                cacheVersion = version
+            }
+            return parsed
+        }
+    }
+
+    private fun readRawJson(context: Context): String {
         val file = File(context.filesDir, FILE_NAME)
         return try {
             if (file.exists()) {
@@ -58,14 +117,62 @@ object RoutineManager {
         }
     }
 
+    private fun parseRoutine(rawJson: String): List<ClassSession> {
+        val classList = mutableListOf<ClassSession>()
+        try {
+            val jsonArray = JSONArray(rawJson)
+            for (i in 0 until jsonArray.length()) {
+                try {
+                    val obj = jsonArray.optJSONObject(i) ?: continue
+                    classList.add(obj.toClassSession(fallbackId = i + 1))
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return classList
+    }
+
+    private fun JSONObject.toClassSession(fallbackId: Int) = ClassSession(
+        id = optInt("id", fallbackId),
+        course = optString("course", ""),
+        title = optString("title", "Untitled"),
+        teacher = optString("teacher", ""),
+        day = optString("day", "Sun"),
+        room = optString("room", "-"),
+        startTime = optString("startTime", "00:00"),
+        endTime = optString("endTime", "00:00"),
+        section = optString("section", ""),
+        isLab = optBoolean("isLab", false)
+    )
+
+    /** Publishes a new routine to Compose immediately, before the disk write finishes. */
+    private fun updateCache(routine: List<ClassSession>, rawJson: String) {
+        synchronized(cacheLock) {
+            cacheVersion = version + 1
+            cachedRoutine = routine
+            cachedRawJson = rawJson
+        }
+        version++
+    }
+
+    /** Writes data and refreshes widgets off the main thread. */
+    private fun persistAsync(context: Context, rawJson: String) {
+        val appContext = context.applicationContext
+        scope.launch {
+            runCatching { File(appContext.filesDir, FILE_NAME).writeText(rawJson) }
+                .onFailure { it.printStackTrace() }
+        }
+        updateWidgets(appContext)
+    }
+
     fun updateWidgets(context: Context) {
         val appContext = context.applicationContext
         scope.launch {
             try {
-                UpcomingWidget().updateAll(appContext)
-                DailyScheduleWidget().updateAll(appContext)
-                FullRoutineWidget().updateAll(appContext)
-                CurrentUpcomingWidget().updateAll(appContext)
+                updateAllWidgets(appContext)
                 scheduleNextUpdate(appContext)
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -73,12 +180,38 @@ object RoutineManager {
         }
     }
 
+    /**
+     * Lightweight widget refresh used when only the widget appearance changed. It skips
+     * rescheduling the class-transition workers since the routine itself did not change.
+     */
+    fun refreshWidgets(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch {
+            try {
+                updateAllWidgets(appContext)
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    private suspend fun updateAllWidgets(appContext: Context) {
+        UpcomingWidget().updateAll(appContext)
+        DailyScheduleWidget().updateAll(appContext)
+        FullRoutineWidget().updateAll(appContext)
+        CurrentUpcomingWidget().updateAll(appContext)
+    }
+
     fun saveRawJson(context: Context, jsonString: String): Boolean {
         return try {
-            JSONArray(jsonString) // validate
-            File(context.filesDir, FILE_NAME).writeText(jsonString)
-            version++
-            updateWidgets(context)
+            val jsonArray = JSONArray(jsonString)
+            val parsed = buildList {
+                for (i in 0 until jsonArray.length()) {
+                    jsonArray.optJSONObject(i)?.let { add(it.toClassSession(i + 1)) }
+                }
+            }
+            updateCache(parsed, jsonString)
+            persistAsync(context, jsonString)
             true
         } catch (e: Exception) {
             e.printStackTrace()
@@ -90,45 +223,13 @@ object RoutineManager {
         return try {
             val assetJson = context.assets.open("routine.json")
                 .bufferedReader().use { it.readText() }
-            File(context.filesDir, FILE_NAME).writeText(assetJson)
-            version++
-            updateWidgets(context)
+            updateCache(parseRoutine(assetJson), assetJson)
+            persistAsync(context, assetJson)
             true
         } catch (e: Exception) {
             e.printStackTrace()
             false
         }
-    }
-
-    fun loadRoutine(context: Context): List<ClassSession> {
-        val classList = mutableListOf<ClassSession>()
-        try {
-            val jsonArray = JSONArray(loadRawJson(context))
-            for (i in 0 until jsonArray.length()) {
-                try {
-                    val obj = jsonArray.optJSONObject(i) ?: continue
-                    classList.add(
-                        ClassSession(
-                            id = obj.optInt("id", i + 1),
-                            course = obj.optString("course", ""),
-                            title = obj.optString("title", "Untitled"),
-                            teacher = obj.optString("teacher", ""),
-                            day = obj.optString("day", "Sun"),
-                            room = obj.optString("room", "-"),
-                            startTime = obj.optString("startTime", "00:00"),
-                            endTime = obj.optString("endTime", "00:00"),
-                            section = obj.optString("section", ""),
-                            isLab = obj.optBoolean("isLab", false)
-                        )
-                    )
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                }
-            }
-        } catch (e: Exception) {
-            e.printStackTrace()
-        }
-        return classList
     }
 
     fun saveRoutine(context: Context, routine: List<ClassSession>) {
@@ -148,9 +249,9 @@ object RoutineManager {
                     put("isLab", cls.isLab)
                 })
             }
-            File(context.filesDir, FILE_NAME).writeText(jsonArray.toString())
-            version++
-            updateWidgets(context)
+            val rawJson = jsonArray.toString()
+            updateCache(routine, rawJson)
+            persistAsync(context, rawJson)
         } catch (e: Exception) {
             e.printStackTrace()
         }
